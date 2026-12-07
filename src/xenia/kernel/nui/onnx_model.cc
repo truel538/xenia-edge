@@ -19,6 +19,8 @@
 
 #if XE_PLATFORM_LINUX
 #include <dlfcn.h>
+#elif XE_PLATFORM_WIN32
+#include "xenia/base/platform_win.h"
 #endif
 
 #include "third_party/onnxruntime/onnxruntime_c_api.h"
@@ -61,6 +63,7 @@ const OrtApi* LoadRuntime(const std::filesystem::path& library_path,
     return runtime.api;
   }
   runtime_tried = true;
+#if XE_PLATFORM_LINUX || XE_PLATFORM_WIN32
 #if XE_PLATFORM_LINUX
   std::vector<std::string> candidates;
   if (!library_path.empty()) {
@@ -83,8 +86,46 @@ const OrtApi* LoadRuntime(const std::filesystem::path& library_path,
         "webcam can't stand in for a Kinect");
     return nullptr;
   }
-  auto get_api_base = reinterpret_cast<const OrtApiBase*(ORT_API_CALL*)()>(
-      dlsym(library, "OrtGetApiBase"));
+#else
+  std::vector<std::filesystem::path> candidates;
+  if (!library_path.empty()) {
+    candidates.push_back(library_path);
+  }
+  candidates.push_back(model_dir / "onnxruntime.dll");
+  // Never by name alone: Windows has an older onnxruntime.dll of its own in
+  // System32.
+  HMODULE library = nullptr;
+  for (const std::filesystem::path& candidate : candidates) {
+    std::error_code error;
+    const std::filesystem::path full_path =
+        std::filesystem::absolute(candidate, error);
+    if (error) {
+      continue;
+    }
+    library = LoadLibraryExW(
+        full_path.c_str(), nullptr,
+        LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
+    if (library) {
+      XELOGI("Kinect: loaded ONNX Runtime from {}",
+             xe::strip_pii(xe::path_to_utf8(full_path)));
+      break;
+    }
+  }
+  if (!library) {
+    XELOGW(
+        "Kinect: couldn't load onnxruntime.dll, so a webcam can't stand in for "
+        "a Kinect");
+    return nullptr;
+  }
+#endif
+  using GetApiBase = const OrtApiBase*(ORT_API_CALL*)();
+#if XE_PLATFORM_LINUX
+  auto get_api_base =
+      reinterpret_cast<GetApiBase>(dlsym(library, "OrtGetApiBase"));
+#else
+  auto get_api_base =
+      reinterpret_cast<GetApiBase>(GetProcAddress(library, "OrtGetApiBase"));
+#endif
   const OrtApiBase* base = get_api_base ? get_api_base() : nullptr;
   const OrtApi* api = base ? base->GetApi(kOrtApiVersion) : nullptr;
   if (!api) {
