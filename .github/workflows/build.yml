@@ -381,6 +381,9 @@ jobs:
           # Fetch data repos (game-patches)
           python xenia-build.py fetchdata
 
+      - name: Fix SDL's camera crash with bottom-up pictures
+        run: git -C third_party/SDL3 apply --ignore-space-change --ignore-whitespace ../sdl3-mf-camera.patch
+
       - name: Install Meson for spirv_to_dxil
         # The D3D12 backend builds Mesa's spirv_to_dxil from the third_party/mesa
         # submodule via Meson. Ninja is already present (used by the main build),

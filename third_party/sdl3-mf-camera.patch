@@ -1,0 +1,38 @@
+diff --git a/src/camera/mediafoundation/SDL_camera_mediafoundation.c b/src/camera/mediafoundation/SDL_camera_mediafoundation.c
+index f04b77b..7497eec 100644
+--- a/src/camera/mediafoundation/SDL_camera_mediafoundation.c
++++ b/src/camera/mediafoundation/SDL_camera_mediafoundation.c
+@@ -552,12 +552,17 @@ static SDL_CameraFrameResult MEDIAFOUNDATION_CopyFrame(SDL_Surface *frame, const
+         return SDL_CAMERA_FRAME_ERROR;
+     }
+ 
+-    const BYTE *start = pixels;
+-    if (pitch < 0) { // image rows are reversed.
+-        start += -pitch * (frame->h - 1);
++    if (pitch < 0) { // image rows are bottom-up, and `pixels` is the top one. Copy them top-down.
++        const int stride = (int)-pitch;
++        const int rows = SDL_min(frame->h, (int)(buflen / stride));
++        for (int y = 0; y < rows; y++) {
++            SDL_memcpy((BYTE *)frame->pixels + (size_t)y * stride, pixels - (size_t)y * stride, stride);
++        }
++        frame->pitch = stride;
++    } else {
++        SDL_memcpy(frame->pixels, pixels, buflen);
++        frame->pitch = (int)pitch;
+     }
+-    SDL_memcpy(frame->pixels, start, buflen);
+-    frame->pitch = (int)pitch;
+ 
+     return SDL_CAMERA_FRAME_READY;
+ }
+@@ -632,7 +637,9 @@ static SDL_CameraFrameResult MEDIAFOUNDATION_AcquireFrame(SDL_Camera *device, SD
+                 } else {
+                     pitch = (LONG)device->hidden->pitch;
+                 }
+-                result = MEDIAFOUNDATION_CopyFrame(frame, pixels, pitch, buflen);
++                // This lock gives the start of the memory: with bottom-up rows, the top one is last.
++                BYTE *top = (pitch < 0) ? pixels + (size_t)-pitch * (frame->h - 1) : pixels;
++                result = MEDIAFOUNDATION_CopyFrame(frame, top, pitch, buflen);
+                 IMFMediaBuffer_Unlock(buffer);
+             }
+         }
