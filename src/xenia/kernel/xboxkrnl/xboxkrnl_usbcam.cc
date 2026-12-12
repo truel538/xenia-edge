@@ -8,6 +8,7 @@
  */
 
 #include <algorithm>
+#include <atomic>
 #include <string>
 
 #include "xenia/base/cvar.h"
@@ -24,6 +25,11 @@ DEFINE_bool(log_kinect, false,
             "parameters, and every 10 seconds what the microphones hear.",
             "Kernel");
 DECLARE_bool(allow_nui_initialization);
+DEFINE_bool(kinect_detroit_ok, false,
+            "Make DetroitDeviceRequest, which pre-release Kinect titles call "
+            "for the sensor's motor, report success. Off reports that no "
+            "motor is connected.",
+            "Kernel");
 
 namespace xe {
 namespace kernel {
@@ -189,6 +195,37 @@ dword_result_t PsCamDeviceRequest_entry(lpvoid_t request_ptr,
   }
 }
 DECLARE_XBOXKRNL_EXPORT1(PsCamDeviceRequest, kNone, kStub);
+
+// The Kinect's motor and accelerometer. Its request format isn't known: a
+// title's NUI runtime calls it with parameters not yet understood (the
+// Dance Central E3 2010 build calls it hundreds of times while starting), so
+// this only answers, and with log_kinect logs the first requests as they
+// come, registers and the start of the memory r3 points to.
+dword_result_t DetroitDeviceRequest_entry(const ppc_context_t& ctx) {
+  static std::atomic<uint32_t> logged{0};
+  if (cvars::log_kinect && logged.fetch_add(1) < 200) {
+    const uint32_t address = static_cast<uint32_t>(ctx->r[3]);
+    std::string bytes;
+    uint32_t size = 0;
+    auto* heap = kernel_state()->memory()->LookupHeap(address);
+    if (address && heap && heap->QuerySize(address, &size) && size >= 32) {
+      const uint8_t* data =
+          kernel_state()->memory()->TranslateVirtual<const uint8_t*>(address);
+      for (uint32_t i = 0; i < 32; ++i) {
+        bytes += fmt::format("{}{:02X}", i && !(i & 3) ? " " : "", data[i]);
+      }
+    }
+    XELOGI(
+        "log_kinect: DetroitDeviceRequest r3={:08X} r4={:08X} r5={:08X} "
+        "r6={:08X} from {:08X}: {}",
+        address, static_cast<uint32_t>(ctx->r[4]),
+        static_cast<uint32_t>(ctx->r[5]), static_cast<uint32_t>(ctx->r[6]),
+        static_cast<uint32_t>(ctx->lr), bytes);
+  }
+  return cvars::kinect_detroit_ok ? X_STATUS_SUCCESS
+                                  : X_STATUS_DEVICE_NOT_CONNECTED;
+}
+DECLARE_XBOXKRNL_EXPORT1(DetroitDeviceRequest, kNone, kStub);
 
 }  // namespace xboxkrnl
 }  // namespace kernel
