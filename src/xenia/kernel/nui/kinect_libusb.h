@@ -12,8 +12,12 @@
 
 #include "xenia/base/platform.h"
 
+#if XE_PLATFORM_LINUX || XE_PLATFORM_WIN32
 #if XE_PLATFORM_LINUX
 #include <dlfcn.h>
+#else
+#include "xenia/base/platform_win.h"
+#endif
 
 // Only the declarations: the system's libusb is loaded at run time, so a
 // build doesn't need its development package.
@@ -53,6 +57,15 @@ struct Libusb {
   XE_LIBUSB_FUNCTIONS(XE_LIBUSB_DECLARE)
 #undef XE_LIBUSB_DECLARE
 
+#if XE_PLATFORM_WIN32
+  // On Windows libusb is built into Xenia, so there is nothing to load.
+  bool Load() {
+#define XE_LIBUSB_ASSIGN(fn) fn = &::fn;
+    XE_LIBUSB_FUNCTIONS(XE_LIBUSB_ASSIGN)
+#undef XE_LIBUSB_ASSIGN
+    return true;
+  }
+#else
   bool Load() {
     void* library = dlopen("libusb-1.0.so.0", RTLD_NOW | RTLD_LOCAL);
     if (!library) {
@@ -68,6 +81,7 @@ struct Libusb {
 #undef XE_LIBUSB_RESOLVE
     return true;
   }
+#endif
 };
 
 #undef XE_LIBUSB_FUNCTIONS
@@ -76,6 +90,6 @@ struct Libusb {
 }  // namespace kernel
 }  // namespace xe
 
-#endif  // XE_PLATFORM_LINUX
+#endif  // XE_PLATFORM_LINUX || XE_PLATFORM_WIN32
 
 #endif  // XENIA_KERNEL_NUI_KINECT_LIBUSB_H_

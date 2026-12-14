@@ -360,7 +360,7 @@ void UnpackKinectDepth(const uint8_t* packed, uint16_t* raw) {
   }
 }
 
-#if XE_PLATFORM_LINUX
+#if XE_PLATFORM_LINUX || XE_PLATFORM_WIN32
 namespace {
 
 constexpr uint16_t kVendorMicrosoft = 0x045E;

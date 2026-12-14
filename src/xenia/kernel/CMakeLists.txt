@@ -22,6 +22,8 @@ target_link_libraries(xenia-kernel PUBLIC
 )
 if(WIN32)
   target_link_libraries(xenia-kernel PUBLIC winhttp)
+  # A real Kinect, over libusb (nui/kinect_camera.cc).
+  target_link_libraries(xenia-kernel PRIVATE libusb)
 endif()
 # A webcam standing in for a Kinect (nui/webcam_kinect.cc).
 target_link_libraries(xenia-kernel PRIVATE xenia-helper-sdl SDL3)

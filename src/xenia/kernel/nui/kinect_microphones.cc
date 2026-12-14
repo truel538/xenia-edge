@@ -219,7 +219,7 @@ std::unique_ptr<KinectMicrophones> OpenHostMicrophones(
   return std::make_unique<HostMicrophones>(std::move(capture));
 }
 
-#if XE_PLATFORM_LINUX
+#if XE_PLATFORM_LINUX || XE_PLATFORM_WIN32
 
 constexpr uint16_t kVendorMicrosoft = 0x045E;
 constexpr uint16_t kProductKinectAudio = 0x02AD;
@@ -647,7 +647,7 @@ std::unique_ptr<KinectMicrophones> OpenKinectMicrophones(
   return nullptr;
 }
 
-#endif  // XE_PLATFORM_LINUX
+#endif  // XE_PLATFORM_LINUX || XE_PLATFORM_WIN32
 
 }  // namespace
 
