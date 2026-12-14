@@ -1,0 +1,97 @@
+diff --git a/src/xenia/kernel/CMakeLists.txt b/src/xenia/kernel/CMakeLists.txt
+index ab0c5cc..1e1267e 100644
+--- a/src/xenia/kernel/CMakeLists.txt
++++ b/src/xenia/kernel/CMakeLists.txt
+@@ -22,6 +22,8 @@ target_link_libraries(xenia-kernel PUBLIC
+ )
+ if(WIN32)
+   target_link_libraries(xenia-kernel PUBLIC winhttp)
++  # A real Kinect, over libusb (nui/kinect_camera.cc).
++  target_link_libraries(xenia-kernel PRIVATE libusb)
+ endif()
+ # A webcam standing in for a Kinect (nui/webcam_kinect.cc).
+ target_link_libraries(xenia-kernel PRIVATE xenia-helper-sdl SDL3)
+diff --git a/src/xenia/kernel/nui/kinect_camera.cc b/src/xenia/kernel/nui/kinect_camera.cc
+index a5e8877..c234f1e 100644
+--- a/src/xenia/kernel/nui/kinect_camera.cc
++++ b/src/xenia/kernel/nui/kinect_camera.cc
+@@ -360,7 +360,7 @@ void UnpackKinectDepth(const uint8_t* packed, uint16_t* raw) {
+   }
+ }
+ 
+-#if XE_PLATFORM_LINUX
++#if XE_PLATFORM_LINUX || XE_PLATFORM_WIN32
+ namespace {
+ 
+ constexpr uint16_t kVendorMicrosoft = 0x045E;
+diff --git a/src/xenia/kernel/nui/kinect_libusb.h b/src/xenia/kernel/nui/kinect_libusb.h
+index fe90799..69973d0 100644
+--- a/src/xenia/kernel/nui/kinect_libusb.h
++++ b/src/xenia/kernel/nui/kinect_libusb.h
+@@ -12,8 +12,12 @@
+ 
+ #include "xenia/base/platform.h"
+ 
++#if XE_PLATFORM_LINUX || XE_PLATFORM_WIN32
+ #if XE_PLATFORM_LINUX
+ #include <dlfcn.h>
++#else
++#include "xenia/base/platform_win.h"
++#endif
+ 
+ // Only the declarations: the system's libusb is loaded at run time, so a
+ // build doesn't need its development package.
+@@ -53,6 +57,15 @@ struct Libusb {
+   XE_LIBUSB_FUNCTIONS(XE_LIBUSB_DECLARE)
+ #undef XE_LIBUSB_DECLARE
+ 
++#if XE_PLATFORM_WIN32
++  // On Windows libusb is built into Xenia, so there is nothing to load.
++  bool Load() {
++#define XE_LIBUSB_ASSIGN(fn) fn = &::fn;
++    XE_LIBUSB_FUNCTIONS(XE_LIBUSB_ASSIGN)
++#undef XE_LIBUSB_ASSIGN
++    return true;
++  }
++#else
+   bool Load() {
+     void* library = dlopen("libusb-1.0.so.0", RTLD_NOW | RTLD_LOCAL);
+     if (!library) {
+@@ -68,6 +81,7 @@ struct Libusb {
+ #undef XE_LIBUSB_RESOLVE
+     return true;
+   }
++#endif
+ };
+ 
+ #undef XE_LIBUSB_FUNCTIONS
+@@ -76,6 +90,6 @@ struct Libusb {
+ }  // namespace kernel
+ }  // namespace xe
+ 
+-#endif  // XE_PLATFORM_LINUX
++#endif  // XE_PLATFORM_LINUX || XE_PLATFORM_WIN32
+ 
+ #endif  // XENIA_KERNEL_NUI_KINECT_LIBUSB_H_
+diff --git a/src/xenia/kernel/nui/kinect_microphones.cc b/src/xenia/kernel/nui/kinect_microphones.cc
+index c398d1e..a480722 100644
+--- a/src/xenia/kernel/nui/kinect_microphones.cc
++++ b/src/xenia/kernel/nui/kinect_microphones.cc
+@@ -219,7 +219,7 @@ std::unique_ptr<KinectMicrophones> OpenHostMicrophones(
+   return std::make_unique<HostMicrophones>(std::move(capture));
+ }
+ 
+-#if XE_PLATFORM_LINUX
++#if XE_PLATFORM_LINUX || XE_PLATFORM_WIN32
+ 
+ constexpr uint16_t kVendorMicrosoft = 0x045E;
+ constexpr uint16_t kProductKinectAudio = 0x02AD;
+@@ -647,7 +647,7 @@ std::unique_ptr<KinectMicrophones> OpenKinectMicrophones(
+   return nullptr;
+ }
+ 
+-#endif  // XE_PLATFORM_LINUX
++#endif  // XE_PLATFORM_LINUX || XE_PLATFORM_WIN32
+ 
+ }  // namespace
+ 
